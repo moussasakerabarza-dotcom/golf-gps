@@ -45,6 +45,11 @@ const geomOf = el => {
 
 async function fetchOSM() {
   let last = "";
+  // First the copy saved in this repo (course.json, made by the GitHub Action), then the Overpass servers.
+  try {
+    const r = await fetch("course.json", { cache: "no-cache" });
+    if (r.ok) { const j = await r.json(); if (j.elements?.some(e => e.tags?.golf === "hole")) return j; }
+  } catch (e) { last = "course.json"; }
   for (const url of SERVERS) {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 45000);
     try {
