@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Golf GPS</title>
+<meta name="description" content="Yardas en vivo desde tu ubicación hasta el green y los búnkeres de cada hoyo de Santa Martina.">
+<meta name="theme-color" content="#123d27">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#123d27;--box:#0d2f1e;--ink:#fff;--soft:#c9dfcf;--line:#2c6a46;--accent:#f2d98b;--onAccent:#123d27;--fair:#2f7a4c;--green:#8fd39c;--sand:#ebd48c;--water:#5aa6d8;--tee:#e9f3e4;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow:hidden;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;align-items:center;gap:8px;padding:10px 16px 4px}
+#course{flex:1;color:var(--soft);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gps{font-size:13px;padding:4px 10px;border-radius:99px;background:var(--box);color:var(--soft);white-space:nowrap}
+#gps.ok{color:var(--green)}#gps.bad{color:var(--accent)}
+</style>
+<header><span id="course">Santa Martina</span><span id="gps">GPS…</span></header>
+
+<style>
+.nav{display:flex;align-items:center;gap:8px;padding:4px 16px}
+.disc{width:44px;height:44px;border-radius:50%;background:var(--box);display:grid;place-items:center;flex:none}
+.disc svg{width:22px;height:22px}
+#next{background:var(--accent);color:var(--onAccent)}
+.title{flex:1}
+#hole{font-size:28px;font-weight:700;line-height:1.1}
+#meta{font-size:15px;color:var(--soft)}
+#auto{font-size:13px;padding:8px 12px;border-radius:99px;background:var(--box);color:var(--soft);min-height:36px}
+#auto.on{background:var(--green);color:var(--onAccent);font-weight:600}
+</style>
+<div class="nav">
+  <button class="disc" id="prev" aria-label="Hoyo anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <div class="title"><div id="hole">Hoyo –</div><div id="meta">Cargando cancha…</div></div>
+  <button id="auto" aria-pressed="true">Auto</button>
+  <button class="disc" id="next" aria-label="Hoyo siguiente"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+</div>
+
+<style>
+.yards{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:8px;padding:8px 16px}
+.yards div{background:var(--box);border-radius:16px;padding:8px 6px;text-align:center}
+.yards b{display:block;font-size:30px;line-height:1.1;font-variant-numeric:tabular-nums}
+.yards .c b{font-size:44px;color:var(--accent)}
+.yards span{font-size:13px;color:var(--soft)}
+#from{padding:0 16px;font-size:13px;color:var(--soft);min-height:18px}
+</style>
+<div class="yards">
+  <div><b id="yF">–</b><span>Frente</span></div>
+  <div class="c"><b id="yC">–</b><span>Centro del green</span></div>
+  <div><b id="yB">–</b><span>Fondo</span></div>
+</div>
+<div id="from">Yardas desde el tee</div>
+
+<style>
+#mapbox{flex:1;position:relative;margin:8px 16px 0;border-radius:16px;overflow:hidden;background:#0f3522}
+#map{width:100%;height:100%;display:block;touch-action:manipulation}
+#tapinfo{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(13,47,30,.92);border-radius:12px;padding:8px 12px;font-size:15px;display:none}
+#tapinfo b{color:var(--accent)}
+#msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--soft)}
+</style>
+<div id="mapbox"><svg id="map" role="img" aria-label="Mapa del hoyo"></svg><div id="tapinfo"></div><div id="msg">Cargando el mapa de la cancha…</div></div>
+
+<style>
+#hz{display:flex;gap:8px;overflow-x:auto;padding:8px 16px;scrollbar-width:none}
+#hz div{flex:none;background:var(--box);border-radius:12px;padding:6px 12px;font-size:13px;color:var(--soft);white-space:nowrap}
+#hz div b{color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
+#hz i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+footer{display:flex;gap:8px;padding:4px 16px 12px}
+footer button{flex:1;min-height:44px;border-radius:99px;background:var(--box);color:var(--soft);font-size:14px}
+footer button.on{background:var(--green);color:var(--onAccent);font-weight:600}
+</style>
+<div id="hz"></div>
+<footer><button id="wake">Pantalla encendida</button><button id="reload">Actualizar mapa</button></footer>
+
+<script src="app.js"></script>
+</body>
+</html>
