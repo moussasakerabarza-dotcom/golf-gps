@@ -71,10 +71,11 @@ function build(osm) {
   if (course?.tags?.name) $("course").textContent = course.tags.name;
   const kind = t => t.golf === "green" ? "green" : t.golf === "bunker" ? "bunker" : t.golf === "fairway" ? "fair" : t.golf === "tee" ? "tee"
     : /water/.test(t.golf || "") || t.natural === "water" ? "water" : t.golf === "rough" ? "rough" : null;
-  const feats = [], byHole = {};
+  const feats = [], byHole = {}, pins = [];
   for (const e of els) {
     const t = e.tags || {}, pts = geomOf(e).map(g => proj(g[0], g[1]));
     if (!pts.length) continue;
+    if (t.golf === "pin") { pins.push(pts[0]); continue; }
     if (t.golf === "hole" && pts.length > 1) {
       const n = parseInt(t.ref, 10); if (!n) continue;
       if (!byHole[n] || len(pts) > len(byHole[n].line)) byHole[n] = { n, par: parseInt(t.par, 10) || null, line: pts, dist: parseFloat(t.dist) || null };
@@ -86,8 +87,11 @@ function build(osm) {
   for (const h of holes) {
     const end = h.line[h.line.length - 1];
     const greens = feats.filter(f => f.k === "green").map(f => [ringDist(end, f.pts), f]).filter(([d]) => d < 60).sort((a, b) => a[0] - b[0]);
+    const pin = pins.map(p => [dist(p, end), p]).filter(([d]) => d < 60).sort((a, b) => a[0] - b[0])[0]?.[1];
     h.green = greens[0]?.[1] || null;
-    h.pin = h.green ? h.green.c : end;
+    h.pin = pin || (h.green ? h.green.c : end);
+    // OpenStreetMap has no green drawn here: a green about 28 m across around the pin, marked as estimated.
+    if (!h.green) { h.green = { k: "green", pts: Array.from({ length: 24 }, (_, i) => [h.pin[0] + 14 * Math.cos(i * Math.PI / 12), h.pin[1] + 14 * Math.sin(i * Math.PI / 12)]), c: h.pin, approx: true }; feats.push(h.green); }
     h.tee = h.line[0];
     h.bunkers = feats.filter(f => f.k === "bunker" && lineDist(f.c, [...h.line, h.pin]) < 45);
     h.water = feats.filter(f => f.k === "water" && lineDist(f.c, h.line) < 90);
@@ -96,6 +100,8 @@ function build(osm) {
     if (!feats.some(f => f.k === "fair" && lineDist(f.c, h.line) < 40)) feats.unshift({ k: "fair", pts: band(h.line, 22), c: centroid(h.line), made: true });
   }
   S.holes = holes; S.feats = feats;
+  // The projection just moved to the course centre: place the last GPS fix again.
+  if (S.ll) S.me = proj(S.ll[0], S.ll[1]);
 }
 
 async function load(force) {
@@ -113,6 +119,7 @@ async function load(force) {
   if (!S.holes.length) { showMsg("OpenStreetMap no tiene los hoyos dibujados para esta cancha."); return; }
   showMsg("");
   fromHash();
+  if (S.auto && S.me) { const n = nearestHole(S.me); if (n >= 0) S.i = n; }
   render();
 }
 
@@ -175,8 +182,9 @@ function numbers() {
   const p = S.me || h.tee, g = h.green;
   const onIt = g && inside(p, g.pts);
   $("yC").textContent = yd(dist(p, h.pin));
-  $("yF").textContent = g ? (onIt ? 0 : yd(ringDist(p, g.pts))) : "–";
-  $("yB").textContent = g ? yd(Math.max(...g.pts.map(q => dist(p, q)))) : "–";
+  const est = g?.approx ? "≈" : "";
+  $("yF").textContent = g ? est + (onIt ? 0 : yd(ringDist(p, g.pts))) : "–";
+  $("yB").textContent = g ? est + yd(Math.max(...g.pts.map(q => dist(p, q)))) : "–";
   $("from").textContent = S.me ? (S.acc > 25 ? `Desde tu ubicación · GPS impreciso (±${Math.round(S.acc)} m)` : "Desde tu ubicación") : "Desde el tee (sin GPS todavía)";
   const rows = [...h.bunkers.map(f => ["Búnker", "#ebd48c", f]), ...h.water.map(f => ["Agua", "#5aa6d8", f])]
     .map(([name, col, f]) => [name, col, yd(ringDist(p, f.pts)), yd(Math.max(...f.pts.map(q => dist(p, q))))])
@@ -206,7 +214,7 @@ function nearestHole(p) {
 function startGPS() {
   if (!navigator.geolocation) { gpsState("Sin GPS", "bad"); return; }
   navigator.geolocation.watchPosition(pos => {
-    S.me = proj(pos.coords.latitude, pos.coords.longitude); S.acc = pos.coords.accuracy;
+    S.ll = [pos.coords.latitude, pos.coords.longitude]; S.me = proj(S.ll[0], S.ll[1]); S.acc = pos.coords.accuracy;
     gpsState(`GPS ±${Math.round(S.acc)} m`, S.acc > 25 ? "bad" : "ok");
     if (!S.holes.length) return;
     if (S.auto) { const n = nearestHole(S.me); if (n >= 0 && n !== S.i) { S.i = n; S.tap = null; render(); return; } }
