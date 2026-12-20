@@ -2,9 +2,10 @@
 // Mapa de OpenStreetMap (© colaboradores de OpenStreetMap), guardado en el teléfono tras la primera carga.
 {
 const COURSE = "Santa Martina", BOX = "-33.40,-70.62,-33.25,-70.38", KEY = "golfgps-osm-v1", YD = 1.09361;
-const SERVERS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+const SERVERS = ["https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+// way 307908939 is "Hacienda Santa Martina" in OpenStreetMap.
 const QUERY = `[out:json][timeout:40];
-nwr["leisure"="golf_course"]["name"~"${COURSE}",i](${BOX})->.c;
+way(307908939)->.c;
 .c out geom;
 .c map_to_area->.a;
 (nwr["golf"](area.a);nwr["natural"="water"](area.a););
