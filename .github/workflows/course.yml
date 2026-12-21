@@ -36,6 +36,8 @@ jobs:
           done <<'EOF'
           santa-martina|way(307908939)
           mapocho|way(25422838)
+          sport-frances|way(23365878)
+          prince-of-wales|way(23362059)
           EOF
           rm -f course.tmp
           # Para revisar: las canchas de golf que OpenStreetMap tiene cerca de Santiago.
