@@ -22,7 +22,8 @@ jobs:
           while IFS='|' read -r file sel; do
             [ -z "$file" ] && continue
             Q="[out:json][timeout:90];${sel}->.c;.c out geom;.c map_to_area->.a;(nwr[\"golf\"](area.a);nwr[\"natural\"=\"water\"](area.a););out geom;"
-            for s in $SERVERS; do
+            # Hasta 3 vueltas por los servidores, porque a veces están saturados.
+            for s in $SERVERS $SERVERS $SERVERS; do
               echo "$file: probando $s"
               if curl -sSf -m 180 -A "golf-gps (github.com/moussasakerabarza-dotcom/golf-gps)" --data-urlencode "data=$Q" "$s" -o course.tmp \
                  && jq -e '[.elements[] | select(.tags.golf == "hole")] | length > 0' course.tmp > /dev/null; then
@@ -31,7 +32,8 @@ jobs:
                 ok=$((ok+1))
                 break
               fi
-              sleep 5
+              [ -s course.tmp ] && echo "$file: respuesta sin hoyos: $(head -c 300 course.tmp)"
+              sleep 10
             done
           done <<'EOF'
           santa-martina|way(307908939)
