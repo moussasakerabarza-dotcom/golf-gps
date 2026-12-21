@@ -7,8 +7,10 @@ const YD = 1.09361;
 const COURSES = [
   { id: "santa-martina", name: "Santa Martina", way: 307908939, lat: -33.2772, lon: -70.5365 },
   { id: "mapocho", name: "Mapocho", way: 25422838, lat: -33.4254, lon: -70.8074 },
+  { id: "sport-frances", name: "Sport Francés", way: 23365878, lat: -33.3804, lon: -70.5643 },
+  { id: "prince-of-wales", name: "Prince of Wales", way: 23362059, lat: -33.4337, lon: -70.5647 },
 ];
-const NEAR_M = 2500;
+const NEAR_M = 1800;
 const SERVERS = ["https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
 const queryOf = c => `[out:json][timeout:40];
 way(${c.way})->.c;

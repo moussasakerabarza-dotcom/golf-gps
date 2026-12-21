@@ -1,6 +1,6 @@
 # Golf GPS
 
-Página web instalable que muestra en vivo las yardas desde tu ubicación hasta el frente, el centro y el fondo del green, y hasta cada búnker, en las canchas Santa Martina (Lo Barnechea) y Club de Golf Mapocho (Pudahuel).
+Página web instalable que muestra en vivo las yardas desde tu ubicación hasta el frente, el centro y el fondo del green, y hasta cada búnker, en las canchas Santa Martina (Lo Barnechea), Club de Golf Mapocho (Pudahuel), Sport Francés (Vitacura) y Prince of Wales Country Club (La Reina).
 
 - La primera vez descarga el mapa de la cancha desde OpenStreetMap y lo guarda en el teléfono. Después funciona sin señal.
 - Eliges la cancha arriba; si estás en la otra cancha, el GPS cambia solo (salvo que la hayas elegido a mano). `?cancha=mapocho` en el link abre el Mapocho.
