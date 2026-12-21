@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Golf GPS</title>
-<meta name="description" content="Yardas en vivo desde tu ubicación hasta el green y los búnkeres de cada hoyo de Santa Martina.">
+<meta name="description" content="Yardas en vivo desde tu ubicación hasta el green y los búnkeres de cada hoyo, en Santa Martina y el Mapocho.">
 <meta name="theme-color" content="#123d27">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -23,11 +23,12 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 
 <style>
 header{display:flex;align-items:center;gap:8px;padding:10px 16px 4px}
-#course{flex:1;color:var(--soft);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#course{flex:1;min-height:36px;padding:6px 12px;border:0;border-radius:99px;background:var(--box);color:var(--ink);font:inherit;font-size:15px;text-overflow:ellipsis}
+#course:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 #gps{font-size:13px;padding:4px 10px;border-radius:99px;background:var(--box);color:var(--soft);white-space:nowrap}
 #gps.ok{color:var(--green)}#gps.bad{color:var(--accent)}
 </style>
-<header><span id="course">Santa Martina</span><span id="gps">GPS…</span></header>
+<header><select id="course" aria-label="Cancha"><option>Santa Martina</option></select><span id="gps">GPS…</span></header>
 
 <style>
 .nav{display:flex;align-items:center;gap:8px;padding:4px 16px}

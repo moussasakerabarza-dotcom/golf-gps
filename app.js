@@ -1,18 +1,32 @@
 // Golf GPS: yardas en vivo desde tu ubicación hasta el green y los búnkeres.
 // Mapa de OpenStreetMap (© colaboradores de OpenStreetMap), guardado en el teléfono tras la primera carga.
 {
-const COURSE = "Santa Martina", BOX = "-33.40,-70.62,-33.25,-70.38", KEY = "golfgps-osm-v1", YD = 1.09361;
+const YD = 1.09361;
+// Each course: its OpenStreetMap way, the copy saved in this repo (courses/<id>.json, made by the GitHub Action),
+// and its centre, used to pick the course from the GPS.
+const COURSES = [
+  { id: "santa-martina", name: "Santa Martina", way: 307908939, lat: -33.2772, lon: -70.5365 },
+  { id: "mapocho", name: "Mapocho", way: 25422838, lat: -33.4254, lon: -70.8074 },
+];
+const NEAR_M = 2500;
 const SERVERS = ["https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
-// way 307908939 is "Hacienda Santa Martina" in OpenStreetMap.
-const QUERY = `[out:json][timeout:40];
-way(307908939)->.c;
+const queryOf = c => `[out:json][timeout:40];
+way(${c.way})->.c;
 .c out geom;
 .c map_to_area->.a;
 (nwr["golf"](area.a);nwr["natural"="water"](area.a););
 out geom;`;
+const keyOf = c => "golfgps-osm-v2-" + c.id;
+try { localStorage.removeItem("golfgps-osm-v1"); } catch {}
 
 const $ = id => document.getElementById(id);
-const S = { holes: [], feats: [], i: 0, auto: true, me: null, acc: null, tap: null, view: null };
+const S = { holes: [], feats: [], i: 0, auto: true, me: null, acc: null, tap: null, view: null, course: null, picked: false, loadId: 0 };
+const courseById = id => COURSES.find(c => c.id === id);
+// Rough distance in metres between two lat/lon points, good enough to tell the courses apart.
+const llDist = (a, b) => Math.hypot((a[1] - b[1]) * 111320 * Math.cos(a[0] * Math.PI / 180), (a[0] - b[0]) * 110540);
+// The GPS fix, but only when it is at the course shown (from home, yards from the tee make more sense).
+const here = () => S.me && S.ll && llDist(S.ll, [S.course.lat, S.course.lon]) < NEAR_M ? S.me : null;
+const courseNear = ll => COURSES.map(c => [llDist(ll, [c.lat, c.lon]), c]).filter(([d]) => d < NEAR_M).sort((a, b) => a[0] - b[0])[0]?.[1];
 
 // ---------- geometry (metres, flat projection around the course) ----------
 let lat0 = -33.33, lon0 = -70.5, kx = 111320 * Math.cos(lat0 * Math.PI / 180);
@@ -43,17 +57,17 @@ const geomOf = el => {
   return [];
 };
 
-async function fetchOSM() {
+async function fetchOSM(c) {
   let last = "";
-  // First the copy saved in this repo (course.json, made by the GitHub Action), then the Overpass servers.
+  // First the copy saved in this repo, then the Overpass servers.
   try {
-    const r = await fetch("course.json", { cache: "no-cache" });
+    const r = await fetch("courses/" + c.id + ".json", { cache: "no-cache" });
     if (r.ok) { const j = await r.json(); if (j.elements?.some(e => e.tags?.golf === "hole")) return j; }
-  } catch (e) { last = "course.json"; }
+  } catch (e) { last = "courses/" + c.id + ".json"; }
   for (const url of SERVERS) {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 45000);
     try {
-      const r = await fetch(url, { method: "POST", body: new URLSearchParams({ data: QUERY }), signal: ctl.signal });
+      const r = await fetch(url, { method: "POST", body: new URLSearchParams({ data: queryOf(c) }), signal: ctl.signal });
       if (!r.ok) throw new Error("HTTP " + r.status);
       const j = await r.json();
       if (!j.elements?.length) throw new Error("vacío");
@@ -68,7 +82,8 @@ function build(osm) {
   if (course?.bounds) { lat0 = (course.bounds.minlat + course.bounds.maxlat) / 2; lon0 = (course.bounds.minlon + course.bounds.maxlon) / 2; }
   else { const g = geomOf(els.find(e => geomOf(e).length) || {})[0]; if (g) [lat0, lon0] = g; }
   kx = 111320 * Math.cos(lat0 * Math.PI / 180);
-  if (course?.tags?.name) $("course").textContent = course.tags.name;
+  const opt = [...$("course").options].find(o => o.value === S.course.id);
+  if (opt && course?.tags?.name) opt.textContent = course.tags.name;
   const kind = t => t.golf === "green" ? "green" : t.golf === "bunker" ? "bunker" : t.golf === "fairway" ? "fair" : t.golf === "tee" ? "tee"
     : /water/.test(t.golf || "") || t.natural === "water" ? "water" : t.golf === "rough" ? "rough" : null;
   const feats = [], byHole = {}, pins = [];
@@ -105,16 +120,19 @@ function build(osm) {
 }
 
 async function load(force) {
+  const c = S.course, id = ++S.loadId, KEY = keyOf(c);
   let osm = null;
   if (!force) try { osm = JSON.parse(localStorage.getItem(KEY) || "null"); } catch {}
   if (!osm) {
-    showMsg("Descargando el mapa de la cancha (solo la primera vez)…");
-    try { osm = await fetchOSM(); try { localStorage.setItem(KEY, JSON.stringify(osm)); } catch {} }
+    showMsg("Descargando el mapa de " + c.name + " (solo la primera vez)…");
+    try { osm = await fetchOSM(c); try { localStorage.setItem(KEY, JSON.stringify(osm)); } catch {} }
     catch (e) {
       try { osm = JSON.parse(localStorage.getItem(KEY) || "null"); } catch {}
+      if (id !== S.loadId) return;
       if (!osm) { showMsg("No se pudo bajar el mapa. Revisa tu conexión y toca Actualizar mapa."); return; }
     }
   }
+  if (id !== S.loadId) return; // the course was changed while this one was loading
   build(osm);
   if (!S.holes.length) { showMsg("OpenStreetMap no tiene los hoyos dibujados para esta cancha."); return; }
   showMsg("");
@@ -159,8 +177,9 @@ function drawMap() {
 function drawMe() {
   const g = document.getElementById("meg"); if (!g || !S.view) return;
   const v = S.view, r = v.vb[3] * 0.012, h = S.holes[S.i];
-  if (!S.me) { g.innerHTML = ""; return; }
-  const [x, y] = v.to(S.me), [px, py] = v.to(h.pin), acc = Math.min(S.acc || 0, 60);
+  const me = here();
+  if (!me) { g.innerHTML = ""; return; }
+  const [x, y] = v.to(me), [px, py] = v.to(h.pin), acc = Math.min(S.acc || 0, 60);
   g.innerHTML = `<line x1="${x}" y1="${y}" x2="${px}" y2="${py}" stroke="#f2d98b" stroke-width="${r * 0.3}" stroke-opacity=".8"/>` +
     (acc > 4 ? `<circle cx="${x}" cy="${y}" r="${acc}" fill="#6ab0ff" fill-opacity=".18"/>` : "") +
     `<circle cx="${x}" cy="${y}" r="${r * 1.1}" fill="#fff"/><circle cx="${x}" cy="${y}" r="${r * 0.75}" fill="#2f7cf6"/>`;
@@ -169,7 +188,7 @@ function drawMe() {
 function drawTap() {
   const g = document.getElementById("tapg"), info = $("tapinfo"); if (!g) return;
   if (!S.tap) { g.innerHTML = ""; info.style.display = "none"; return; }
-  const v = S.view, r = v.vb[3] * 0.012, h = S.holes[S.i], from = S.me || h.tee;
+  const v = S.view, r = v.vb[3] * 0.012, h = S.holes[S.i], from = here() || h.tee;
   const [ax, ay] = v.to(from), [tx, ty] = v.to(S.tap), [px, py] = v.to(h.pin);
   g.innerHTML = `<polyline points="${ax},${ay} ${tx},${ty} ${px},${py}" fill="none" stroke="#fff" stroke-width="${r * 0.3}"/><circle cx="${tx}" cy="${ty}" r="${r * 0.9}" fill="#fff" stroke="#123d27" stroke-width="${r * 0.3}"/>`;
   info.innerHTML = `Hasta ahí <b>${yd(dist(from, S.tap))} yd</b> · de ahí al green <b>${yd(dist(S.tap, h.pin))} yd</b>`;
@@ -179,13 +198,13 @@ function drawTap() {
 // ---------- numbers ----------
 function numbers() {
   const h = S.holes[S.i]; if (!h) return;
-  const p = S.me || h.tee, g = h.green;
+  const me = here(), p = me || h.tee, g = h.green;
   const onIt = g && inside(p, g.pts);
   $("yC").textContent = yd(dist(p, h.pin));
   const est = g?.approx ? "≈" : "";
   $("yF").textContent = g ? est + (onIt ? 0 : yd(ringDist(p, g.pts))) : "–";
   $("yB").textContent = g ? est + yd(Math.max(...g.pts.map(q => dist(p, q)))) : "–";
-  $("from").textContent = S.me ? (S.acc > 25 ? `Desde tu ubicación · GPS impreciso (±${Math.round(S.acc)} m)` : "Desde tu ubicación") : "Desde el tee (sin GPS todavía)";
+  $("from").textContent = !me && S.me ? "Estás lejos de esta cancha: yardas desde el tee" : me ? (S.acc > 25 ? `Desde tu ubicación · GPS impreciso (±${Math.round(S.acc)} m)` : "Desde tu ubicación") : "Desde el tee (sin GPS todavía)";
   const rows = [...h.bunkers.map(f => ["Búnker", "#ebd48c", f]), ...h.water.map(f => ["Agua", "#5aa6d8", f])]
     .map(([name, col, f]) => [name, col, yd(ringDist(p, f.pts)), yd(Math.max(...f.pts.map(q => dist(p, q))))])
     .filter(r => r[3] > 0).sort((a, b) => a[2] - b[2]);
@@ -199,7 +218,8 @@ function render() {
   $("meta").textContent = [h.par ? "Par " + h.par : null, h.yd + " yd"].filter(Boolean).join(" · ");
   $("auto").classList.toggle("on", S.auto); $("auto").setAttribute("aria-pressed", S.auto);
   $("map").setAttribute("aria-label", "Mapa del hoyo " + h.n);
-  if (location.hash !== "#hoyo-" + h.n) history.replaceState(null, "", "#hoyo-" + h.n);
+  const want = "?cancha=" + S.course.id + "#hoyo-" + h.n;
+  if (location.search + location.hash !== want) history.replaceState(null, "", want);
   drawMap(); numbers();
 }
 
@@ -216,6 +236,9 @@ function startGPS() {
   navigator.geolocation.watchPosition(pos => {
     S.ll = [pos.coords.latitude, pos.coords.longitude]; S.me = proj(S.ll[0], S.ll[1]); S.acc = pos.coords.accuracy;
     gpsState(`GPS ±${Math.round(S.acc)} m`, S.acc > 25 ? "bad" : "ok");
+    // At the other course: switch to it, unless the course was picked by hand.
+    const near = courseNear(S.ll);
+    if (near && near !== S.course && !S.picked) { setCourse(near, false); return; }
     if (!S.holes.length) return;
     if (S.auto) { const n = nearestHole(S.me); if (n >= 0 && n !== S.i) { S.i = n; S.tap = null; render(); return; } }
     drawMe(); drawTap(); numbers();
@@ -225,6 +248,26 @@ function startGPS() {
   }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
 }
 function gpsState(t, cls) { const g = $("gps"); g.textContent = t; g.className = cls || ""; }
+
+// ---------- course ----------
+function setCourse(c, byHand) {
+  if (byHand) S.picked = true;
+  S.course = c; S.holes = []; S.feats = []; S.i = 0; S.auto = true; S.tap = null; S.view = null;
+  try { localStorage.setItem("golfgps-course", c.id); } catch {}
+  $("course").value = c.id;
+  $("hole").textContent = "Hoyo –"; $("meta").textContent = "Cargando cancha…"; $("map").innerHTML = ""; $("hz").innerHTML = "";
+  ["yF", "yC", "yB"].forEach(k => $(k).textContent = "–");
+  history.replaceState(null, "", "?cancha=" + c.id);
+  load(false);
+}
+function firstCourse() {
+  const q = new URLSearchParams(location.search).get("cancha");
+  if (q && courseById(q)) return courseById(q);
+  let saved = null; try { saved = localStorage.getItem("golfgps-course"); } catch {}
+  return courseById(saved) || COURSES[0];
+}
+$("course").innerHTML = COURSES.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+$("course").onchange = e => setCourse(courseById(e.target.value), true);
 
 // ---------- controls ----------
 function go(d) { if (!S.holes.length) return; S.auto = false; S.tap = null; S.i = (S.i + d + S.holes.length) % S.holes.length; render(); }
@@ -256,6 +299,8 @@ $("wake").onclick = async () => {
 };
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+S.course = firstCourse();
+$("course").value = S.course.id;
 startGPS();
 load(false);
 }

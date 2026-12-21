@@ -35,7 +35,7 @@ jobs:
             done
           done <<'EOF'
           santa-martina|way(307908939)
-          mapocho|nwr["leisure"="golf_course"]["name"~"Mapocho",i](-33.75,-71.0,-33.2,-70.4)
+          mapocho|way(25422838)
           EOF
           rm -f course.tmp
           # Para revisar: las canchas de golf que OpenStreetMap tiene cerca de Santiago.
