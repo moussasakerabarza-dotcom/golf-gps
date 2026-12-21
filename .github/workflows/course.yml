@@ -1,7 +1,7 @@
-# Baja el mapa de la cancha desde OpenStreetMap y lo guarda en course.json,
+# Baja el mapa de cada cancha desde OpenStreetMap y lo guarda en courses/<cancha>.json,
 # así la página no depende de los servidores de Overpass.
 # Corre solo al cambiar este archivo, o a mano desde la pestaña Actions.
-name: Bajar mapa de la cancha
+name: Bajar mapa de las canchas
 on:
   push:
     paths: [".github/workflows/course.yml"]
@@ -15,21 +15,40 @@ jobs:
       - uses: actions/checkout@v4
       - name: Descargar desde Overpass
         run: |
-          Q='[out:json][timeout:60];way(307908939)->.c;.c out geom;.c map_to_area->.a;(nwr["golf"](area.a);nwr["natural"="water"](area.a););out geom;'
-          for s in https://overpass-api.de/api/interpreter https://maps.mail.ru/osm/tools/overpass/api/interpreter https://overpass.private.coffee/api/interpreter https://overpass.kumi.systems/api/interpreter; do
-            echo "Probando $s"
-            if curl -sSf -m 120 -A "golf-gps (github.com/moussasakerabarza-dotcom/golf-gps)" --data-urlencode "data=$Q" "$s" -o course.tmp \
-               && jq -e '[.elements[] | select(.tags.golf == "hole")] | length > 0' course.tmp > /dev/null; then
-              jq -c '{elements: .elements}' course.tmp > course.json
-              echo "Listo: $(jq '[.elements[] | select(.tags.golf == "hole")] | length' course.json) hoyos"
-              break
+          mkdir -p courses
+          SERVERS="https://overpass-api.de/api/interpreter https://maps.mail.ru/osm/tools/overpass/api/interpreter https://overpass.private.coffee/api/interpreter https://overpass.kumi.systems/api/interpreter"
+          ok=0
+          # Cada línea: archivo|cómo encontrar la cancha en OpenStreetMap
+          while IFS='|' read -r file sel; do
+            [ -z "$file" ] && continue
+            Q="[out:json][timeout:90];${sel}->.c;.c out geom;.c map_to_area->.a;(nwr[\"golf\"](area.a);nwr[\"natural\"=\"water\"](area.a););out geom;"
+            for s in $SERVERS; do
+              echo "$file: probando $s"
+              if curl -sSf -m 180 -A "golf-gps (github.com/moussasakerabarza-dotcom/golf-gps)" --data-urlencode "data=$Q" "$s" -o course.tmp \
+                 && jq -e '[.elements[] | select(.tags.golf == "hole")] | length > 0' course.tmp > /dev/null; then
+                jq -c '{elements: .elements}' course.tmp > "courses/$file.json"
+                echo "$file: $(jq '[.elements[] | select(.tags.golf == "hole")] | length' "courses/$file.json") hoyos"
+                ok=$((ok+1))
+                break
+              fi
+              sleep 5
+            done
+          done <<'EOF'
+          santa-martina|way(307908939)
+          mapocho|nwr["leisure"="golf_course"]["name"~"Mapocho",i](-33.75,-71.0,-33.2,-70.4)
+          EOF
+          rm -f course.tmp
+          # Para revisar: las canchas de golf que OpenStreetMap tiene cerca de Santiago.
+          for s in $SERVERS; do
+            if curl -sSf -m 120 --data-urlencode 'data=[out:json][timeout:60];nwr["leisure"="golf_course"](-33.75,-71.0,-33.2,-70.4);out center tags;' "$s" -o list.tmp; then
+              jq -r '.elements[] | "CANCHA \(.type) \(.id) \(.tags.name // "(sin nombre)") \(.center.lat // .lat) \(.center.lon // .lon)"' list.tmp; break
             fi
           done
-          rm -f course.tmp
-          test -s course.json
+          rm -f list.tmp
+          test "$ok" -gt 0
       - name: Guardar en el repo
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add course.json
-          git diff --cached --quiet || (git commit -m "Mapa de la cancha desde OpenStreetMap" && git push)
+          git add courses
+          git diff --cached --quiet || (git commit -m "Mapas de las canchas desde OpenStreetMap" && git push)
